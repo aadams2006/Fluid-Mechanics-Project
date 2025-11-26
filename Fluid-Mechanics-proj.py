@@ -13,6 +13,7 @@ Interpretable as:
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
+import os
 
 # ==========================
 #   CONFIGURATION
@@ -20,6 +21,11 @@ from matplotlib.animation import FuncAnimation
 
 # Choose model: "advection_diffusion" or "burgers"
 MODEL = "advection_diffusion"  # or "burgers"
+
+# --- Output directory ---
+RESULTS_DIR = "results"
+os.makedirs(RESULTS_DIR, exist_ok=True)
+
 
 # Physical / modeling parameters
 L = 1.0            # Domain length (e.g. price interval non-dimensionalized to [0,1])
@@ -44,7 +50,7 @@ elif MODEL == "burgers":
 else:
     raise ValueError("Unknown MODEL. Use 'advection_diffusion' or 'burgers'.")
 
-print(f"dx = {dx:.4e}, dt = {dt:.4e}, N_steps ≈ {int(T_final/dt)}")
+print(f"dx = {dx:.4e}, dt = {dt:.4e}, N_steps ~ {int(T_final/dt)}")
 
 # Number of time steps
 n_steps = int(T_final / dt)
@@ -148,6 +154,19 @@ print("Simulation finished.")
 
 
 # ==========================
+#   SAVE NUMERICAL RESULTS
+# ==========================
+results_path = os.path.join(RESULTS_DIR, f"{MODEL}_results.csv")
+# Stack the snapshots horizontally, with x as the first column
+results_array = np.hstack([x.reshape(-1, 1)] + [s.reshape(-1, 1) for s in snapshots])
+# Create a header string
+header = "x," + ",".join([f"t={t:.3f}" for t in times])
+# Save to CSV
+np.savetxt(results_path, results_array, delimiter=",", header=header, comments="")
+print(f"Numerical results saved to {results_path}")
+
+
+# ==========================
 #   STATIC PLOTS
 # ==========================
 
@@ -159,7 +178,10 @@ plt.ylabel("u(x,t) (e.g. fluid height / liquidity density)")
 plt.title(f"1D {MODEL.replace('_', ' ').title()} evolution")
 plt.legend()
 plt.tight_layout()
-plt.savefig(f"{MODEL}_snapshots.png", dpi=200)
+# Save the figure to the results directory
+static_plot_path = os.path.join(RESULTS_DIR, f"{MODEL}_snapshots.png")
+plt.savefig(static_plot_path, dpi=200)
+print(f"Snapshot plot saved to {static_plot_path}")
 plt.show()
 
 
@@ -216,8 +238,9 @@ if do_animation:
 
     # If you have ffmpeg installed, this will save an mp4 you can embed in slides:
     try:
-        anim.save(f"{MODEL}_evolution.mp4", fps=30, dpi=200)
-        print(f"Animation saved as {MODEL}_evolution.mp4")
+        animation_path = os.path.join(RESULTS_DIR, f"{MODEL}_evolution.mp4")
+        anim.save(animation_path, fps=30, dpi=200)
+        print(f"Animation saved as {animation_path}")
     except Exception as e:
         print("Could not save animation (missing ffmpeg?). Showing inline instead.")
         plt.show()
