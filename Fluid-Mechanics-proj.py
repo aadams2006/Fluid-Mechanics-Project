@@ -6,7 +6,6 @@ Simple 1D CFD code for:
 - Viscous Burgers' equation
 
 Interpretable as:
-- Fluid in a 1D channel, OR
 - Liquidity density evolving over a price axis.
 """
 
@@ -28,29 +27,29 @@ os.makedirs(RESULTS_DIR, exist_ok=True)
 
 
 # Physical / modeling parameters
-L = 1.0            # Domain length (e.g. price interval non-dimensionalized to [0,1])
+L = 1.0            # Domain length (price interval non-dimensionalized to [0,1])
 N = 201            # Number of spatial grid points
 T_final = 1.0      # Final simulation time (non-dimensional)
-c = 0.5            # Advection speed (for advection–diffusion model)
-nu = 0.005         # "Viscosity" (diffusion coefficient)
+v = 0.5            # Advection speed (for advection–diffusion model)
+D = 0.005         # "Viscosity" (diffusion coefficient)
 
 # Time-stepping
-dx = L / (N - 1)
-x = np.linspace(0, L, N)
+dp = L / (N - 1)
+p = np.linspace(0, L, N)
 
 # CFL-like condition (you can tweak factor if you want finer/coarser dt)
 if MODEL == "advection_diffusion":
-    # Avoid division by zero if c == 0
-    adv_dt = dx / abs(c) if abs(c) > 1e-12 else 1e9
-    diff_dt = dx**2 / (2 * nu)
+    # Avoid division by zero if v == 0
+    adv_dt = dp / abs(v) if abs(v) > 1e-12 else 1e9
+    diff_dt = dp**2 / (2 * D)
     dt = 0.4 * min(adv_dt, diff_dt)
 elif MODEL == "burgers":
-    # Start with a safe dt, will be updated based on max|u|
+    # Start with a safe dt, will be updated based on max|q|
     dt = 1e-4
 else:
     raise ValueError("Unknown MODEL. Use 'advection_diffusion' or 'burgers'.")
 
-print(f"dx = {dx:.4e}, dt = {dt:.4e}, N_steps ~ {int(T_final/dt)}")
+print(f"dp = {dp:.4e}, dt = {dt:.4e}, N_steps ~ {int(T_final/dt)}")
 
 # Number of time steps
 n_steps = int(T_final / dt)
@@ -65,89 +64,89 @@ snapshot_indices = set(int(t / dt) for t in snapshot_times)
 #   INITIAL CONDITION
 # ==========================
 
-def initial_condition(x_array):
+def initial_condition(p_array):
     """
-    Define initial condition u(x,0).
+    Define initial condition q(p,0).
     Here: Gaussian bump in the middle (like a localized liquidity cluster).
     You can replace this with piecewise constants, multiple bumps, etc.
     """
     center = 0.5 * L
     width = 0.1 * L
-    u0 = np.exp(-((x_array - center)**2) / (2 * width**2))
+    q0 = np.exp(-((p_array - center)**2) / (2 * width**2))
 
     # Optionally add a smaller second bump:
-    # u0 += 0.5 * np.exp(-((x_array - 0.75*L)**2) / (2 * (0.05*L)**2))
+    # q0 += 0.5 * np.exp(-((p_array - 0.75*L)**2) / (2 * (0.05*L)**2))
 
-    return u0
+    return q0
 
 
 # ==========================
 #   NUMERICAL SCHEMES
 # ==========================
 
-def periodic_first_derivative(u, dx):
-    """Compute du/dx with central differences and periodic BC."""
-    return (np.roll(u, -1) - np.roll(u, 1)) / (2 * dx)
+def periodic_first_derivative(q, dp):
+    """Compute dq/dp with central differences and periodic BC."""
+    return (np.roll(q, -1) - np.roll(q, 1)) / (2 * dp)
 
 
-def periodic_second_derivative(u, dx):
-    """Compute d^2u/dx^2 with central differences and periodic BC."""
-    return (np.roll(u, -1) - 2*u + np.roll(u, 1)) / dx**2
+def periodic_second_derivative(q, dp):
+    """Compute d^2q/dp^2 with central differences and periodic BC."""
+    return (np.roll(q, -1) - 2*q + np.roll(q, 1)) / dp**2
 
 
-def step_advection_diffusion(u, c, nu, dx, dt):
+def step_advection_diffusion(q, v, D, dp, dt):
     """
     Forward Euler step for:
-        u_t + c u_x = nu u_xx
+        q_t + v q_p = D q_pp
     with periodic boundary conditions.
     """
-    ux = periodic_first_derivative(u, dx)
-    uxx = periodic_second_derivative(u, dx)
-    return u + dt * (-c * ux + nu * uxx)
+    qp = periodic_first_derivative(q, dp)
+    qpp = periodic_second_derivative(q, dp)
+    return q + dt * (-v * qp + D * qpp)
 
 
-def step_burgers(u, nu, dx, dt):
+def step_burgers(q, D, dp, dt):
     """
     Forward Euler step for viscous Burgers':
-        u_t + u u_x = nu u_xx
+        q_t + q q_p = D q_pp
     with periodic boundary conditions.
     """
-    ux = periodic_first_derivative(u, dx)
-    uxx = periodic_second_derivative(u, dx)
-    return u + dt * (-u * ux + nu * uxx)
+    qp = periodic_first_derivative(q, dp)
+    qpp = periodic_second_derivative(q, dp)
+    return q + dt * (-q * qp + D * qpp)
 
 
 # ==========================
 #   MAIN TIME INTEGRATION
 # ==========================
 
-u = initial_condition(x)
+q = initial_condition(p)
 t = 0.0
 
 snapshots = []
 times = []
 
-snapshots.append(u.copy())
+snapshots.append(q.copy())
 times.append(t)
 
 for n in range(1, n_steps + 1):
     if MODEL == "advection_diffusion":
-        u = step_advection_diffusion(u, c, nu, dx, dt)
+        q = step_advection_diffusion(q, v, D, dp, dt)
     else:  # MODEL == "burgers"
-        # Update dt based on max |u| for stability (simple adaptive CFL)
-        umax = np.max(np.abs(u))
-        if umax < 1e-6:
-            umax = 1e-6
-        adv_dt = dx / umax
-        diff_dt = dx**2 / (2 * nu)
+        # Update dt based on max |q| for stability (simple adaptive CFL)
+        qmax = np.max(np.abs(q))
+        if qmax < 1e-6:
+            qmax = 1e-6
+        adv_dt = dp / qmax
+        diff_dt = dp**2 / (2 * D)
         dt = 0.4 * min(adv_dt, diff_dt)
 
-        u = step_burgers(u, nu, dx, dt)
+        q = step_burgers(q, D, dp, dt)
 
     t += dt
 
     if n in snapshot_indices:
-        snapshots.append(u.copy())
+        snapshots.append(q.copy())
         times.append(t)
 
 print("Simulation finished.")
@@ -157,10 +156,10 @@ print("Simulation finished.")
 #   SAVE NUMERICAL RESULTS
 # ==========================
 results_path = os.path.join(RESULTS_DIR, f"{MODEL}_results.csv")
-# Stack the snapshots horizontally, with x as the first column
-results_array = np.hstack([x.reshape(-1, 1)] + [s.reshape(-1, 1) for s in snapshots])
+# Stack the snapshots horizontally, with p as the first column
+results_array = np.hstack([p.reshape(-1, 1)] + [s.reshape(-1, 1) for s in snapshots])
 # Create a header string
-header = "x," + ",".join([f"t={t:.3f}" for t in times])
+header = "price," + ",".join([f"t={t:.3f}" for t in times])
 # Save to CSV
 np.savetxt(results_path, results_array, delimiter=",", header=header, comments="")
 print(f"Numerical results saved to {results_path}")
@@ -171,18 +170,22 @@ print(f"Numerical results saved to {results_path}")
 # ==========================
 
 plt.figure(figsize=(8, 5))
-for u_snap, time_snap in zip(snapshots, times):
-    plt.plot(x, u_snap, label=f"t = {time_snap:.3f}")
-plt.xlabel("x (e.g. non-dimensional price)")
-plt.ylabel("u(x,t) (e.g. fluid height / liquidity density)")
-plt.title(f"1D {MODEL.replace('_', ' ').title()} evolution")
+for q_snap, time_snap in zip(snapshots, times):
+    plt.plot(p, q_snap, label=f"t = {time_snap:.3f}")
+
+plt.xlabel("Price (nondimensional)")
+plt.ylabel("Liquidity density  q(p,t)")
+plt.title("1D Liquidity Advection–Diffusion Evolution")
+
 plt.legend()
 plt.tight_layout()
-# Save the figure to the results directory
-static_plot_path = os.path.join(RESULTS_DIR, f"{MODEL}_snapshots.png")
+
+static_plot_path = os.path.join(RESULTS_DIR, "liquidity_advection_diffusion_snapshots.png")
 plt.savefig(static_plot_path, dpi=200)
 print(f"Snapshot plot saved to {static_plot_path}")
+
 plt.show()
+
 
 
 # ==========================
@@ -193,10 +196,10 @@ do_animation = True
 
 if do_animation:
     # Re-run integration with frames stored for animation (coarser saving)
-    u = initial_condition(x)
+    q = initial_condition(p)
     t = 0.0
 
-    frames = [u.copy()]
+    frames = [q.copy()]
     frame_times = [t]
 
     # Save every k-th step as a frame
@@ -204,29 +207,29 @@ if do_animation:
 
     for n in range(1, n_steps + 1):
         if MODEL == "advection_diffusion":
-            u = step_advection_diffusion(u, c, nu, dx, dt)
+            q = step_advection_diffusion(q, v, D, dp, dt)
         else:
-            umax = np.max(np.abs(u))
-            if umax < 1e-6:
-                umax = 1e-6
-            adv_dt = dx / umax
-            diff_dt = dx**2 / (2 * nu)
+            qmax = np.max(np.abs(q))
+            if qmax < 1e-6:
+                qmax = 1e-6
+            adv_dt = dp / qmax
+            diff_dt = dp**2 / (2 * D)
             dt = 0.4 * min(adv_dt, diff_dt)
-            u = step_burgers(u, nu, dx, dt)
+            q = step_burgers(q, D, dp, dt)
 
         t += dt
 
         if n % k_save == 0:
-            frames.append(u.copy())
+            frames.append(q.copy())
             frame_times.append(t)
 
     fig, ax = plt.subplots(figsize=(8, 5))
-    line, = ax.plot(x, frames[0])
+    line, = ax.plot(p, frames[0])
     ax.set_xlim(0, L)
     ax.set_ylim(min(np.min(f) for f in frames) * 1.1,
                 max(np.max(f) for f in frames) * 1.1)
-    ax.set_xlabel("x (e.g. non-dimensional price)")
-    ax.set_ylabel("u(x,t) (fluid height / liquidity density)")
+    ax.set_xlabel("price")
+    ax.set_ylabel("liquidity density")
     title = ax.set_title(f"{MODEL.replace('_', ' ').title()} t = 0.000")
 
     def update(frame_idx):
