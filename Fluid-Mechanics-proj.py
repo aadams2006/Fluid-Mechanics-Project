@@ -74,8 +74,7 @@ def initial_condition(p_array):
     width = 0.1 * L
     q0 = np.exp(-((p_array - center)**2) / (2 * width**2))
 
-    # Optionally add a smaller second bump:
-    # q0 += 0.5 * np.exp(-((p_array - 0.75*L)**2) / (2 * (0.05*L)**2))
+    # could optionally add a smaller second bump:
 
     return q0
 
@@ -133,7 +132,7 @@ for n in range(1, n_steps + 1):
     if MODEL == "advection_diffusion":
         q = step_advection_diffusion(q, v, D, dp, dt)
     else:  # MODEL == "burgers"
-        # Update dt based on max |q| for stability (simple adaptive CFL)
+        # Update dt based on max |q| for stability 
         qmax = np.max(np.abs(q))
         if qmax < 1e-6:
             qmax = 1e-6
@@ -189,7 +188,7 @@ plt.show()
 
 
 # ==========================
-#   ANIMATION (OPTIONAL)
+#   ANIMATION 
 # ==========================
 
 do_animation = True
@@ -239,7 +238,7 @@ if do_animation:
 
     anim = FuncAnimation(fig, update, frames=len(frames), interval=50, blit=True)
 
-    # If you have ffmpeg installed, this will save an mp4 you can embed in slides:
+    #save an mp4 you can embed in slides if ffmpeg is installed
     try:
         animation_path = os.path.join(RESULTS_DIR, f"{MODEL}_evolution.mp4")
         anim.save(animation_path, fps=30, dpi=200)
